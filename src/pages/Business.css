@@ -1,0 +1,7 @@
+.biz-stats, .biz-panels { display: grid; gap: 16px; margin-bottom: 16px; }
+.biz-stats { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.biz-panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.biz-value { font-size: 28px; }
+.biz-line { display: flex; justify-content: space-between; padding: 12px; border-bottom: 1px solid var(--line); }
+.biz-bars { display: flex; align-items: flex-end; gap: 14px; height: 230px; }
+.biz-bars div { flex: 1; background: var(--emerald); border-radius: 6px 6px 0 0; }
