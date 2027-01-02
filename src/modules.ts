@@ -4,7 +4,7 @@ export const groups = {
   Sales: [["sales", "Sales & orders", N], ["billing", "Billing & invoices", N], ["payments", "Payments", N], ["transactions", "Transaction history", N]],
   Products: [["products", "Products", S], ["categories", "Categories", S], ["inventory", "Inventory", S], ["stock-adjustments", "Stock adjustments", S], ["purchases", "Purchases", S], ["suppliers", "Suppliers", S]],
   Customers: [["customers", "Customers", N]],
-  Settings: [["settings", "Business settings", M], ["users", "Users & roles", M], ["staff", "Staff accounts", M]],
+  Settings: [["settings", "Business settings", M], ["users", "Users, staff & roles", M]],
 };
 export const account = [["login", "Login & registration", M]];
 export const pending = [...Object.values(groups).flat(), ...account];

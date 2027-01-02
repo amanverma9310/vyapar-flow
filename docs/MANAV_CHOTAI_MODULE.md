@@ -12,9 +12,9 @@
 | :--- | :--- | :--- | :--- |
 | Login & Registration | `/login`, `/register` | Implemented | Sign in, create business account, forgot password, demo quick-login, validation |
 | Business Workspace Selection | `/workspaces` | Removed | Removed per project direction (single-shop deployment) |
-| User & Role Management | `/users` | Implemented | Manage users, invite/edit/suspend users, editable RBAC permission matrix |
-| Business Settings | `/settings` | Implemented | Business profile, GST/invoice preferences with live preview, operational preferences |
-| Staff Account Management | `/staff` | Implemented | Staff directory, employee IDs, shifts, add/edit/reset password, activate/deactivate |
+| User, Staff & Role Management | `/users` | Implemented | Unified users & staff accounts, shifts, password resets, RBAC permission matrix |
+| Business Settings | `/settings` | Implemented | Business profile (with email alerts & daily backup), GST/invoice settings with live preview |
+| Staff Account Management | `/staff` | Merged | Merged into `/users` (redirects to `/users`) |
 | Platform Administration | `/admin` | Removed | Removed per project direction (sold per shop, no subscription model) |
 
 > **Shared Workflow Note:** All four developers share the same design system (`src/styles.css`, `src/components/ui.tsx`), layout shell (`src/components/Layout.tsx`), and agreed routing table (`src/modules.ts`).

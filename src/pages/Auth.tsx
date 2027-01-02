@@ -1,36 +1,50 @@
 import { FormEvent, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, Store, User } from "lucide-react";
-import Logo from "../components/Logo";
-import { Button, Field, Toast } from "../components/ui";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Lock, Mail, User } from "lucide-react";
+import { Field, Toast } from "../components/ui";
 import { initialsOf, useAppSession, useToast } from "../manavData";
 
 type AuthMode = "login" | "register" | "forgot";
 
 const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
+function BrandMark({ size = 34 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="16" fill="#064E49" />
+      <g transform="translate(8 8) scale(.75)" fill="none" stroke="#10B981" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 26l5-14h34l5 14z" />
+        <path d="M14 30v22h36V30M26 52V40h12v12" />
+      </g>
+    </svg>
+  );
+}
+
+const GoogleIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+    <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+  </svg>
+);
+
 export default function Auth() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { loginUser, addAuditLog } = useAppSession();
+  const { loginUser, members, submitSignupRequest, addAuditLog } = useAppSession();
   const { toast, show } = useToast();
 
   const [mode, setMode] = useState<AuthMode>(pathname === "/register" ? "register" : "login");
-  const [showPw, setShowPw] = useState(false);
 
-  // Login state
+  // Inputs always start empty
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
-
-  // Register state
   const [fullName, setFullName] = useState("");
-  const [bizName, setBizName] = useState("");
-  const [city, setCity] = useState("");
-  const [category, setCategory] = useState("Retail Shop");
   const [confirmPw, setConfirmPw] = useState("");
+  const [requestSent, setRequestSent] = useState(false);
 
-  // Errors
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [resetSent, setResetSent] = useState(false);
 
@@ -40,10 +54,9 @@ export default function Auth() {
     setPassword("");
     setConfirmPw("");
     setFullName("");
-    setBizName("");
-    setCity("");
     setErrors({});
     setResetSent(false);
+    setRequestSent(false);
   };
 
   const handleLogin = (e: FormEvent) => {
@@ -54,34 +67,48 @@ export default function Auth() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    const name = email.toLowerCase().includes("aman") ? "Aman Verma" : "Manav Chotai";
-    const role = email.toLowerCase().includes("aman") ? "Store Manager" : "Platform Admin";
-    loginUser({ name, email: email.trim(), role, initials: initialsOf(name) });
-    addAuditLog("Signed in to VyaparFlow", remember ? "Remembered session" : "Temporary session", "Info");
-    show(`Signed in as ${role}!`);
-    setTimeout(() => navigate("/"), 400);
+    const matched = members.find(m => m.email.toLowerCase() === email.trim().toLowerCase());
+    if (matched) {
+      if (matched.status === "Pending") {
+        setErrors({ email: "Your account is awaiting Owner approval. Access is locked until approved." });
+        return;
+      }
+      if (matched.status === "Suspended") {
+        setErrors({ email: "Your account has been suspended or rejected by the Owner." });
+        return;
+      }
+      loginUser({
+        name: matched.name,
+        email: matched.email,
+        role: matched.role,
+        initials: initialsOf(matched.name),
+      });
+      addAuditLog("Signed in to VyaparFlow", `${matched.role} (${matched.department})`, "Info");
+      show(`Signed in as ${matched.role}!`);
+      setTimeout(() => navigate("/"), 350);
+      return;
+    }
+
+    setErrors({ email: "Account not found. Please sign up to request access from the Owner." });
   };
 
   const handleRegister = (e: FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (fullName.trim().length < 2) errs.fullName = "Enter your full name.";
-    if (bizName.trim().length < 2) errs.bizName = "Enter your business name.";
     if (!isValidEmail(email)) errs.email = "Enter a valid email address.";
     if (password.length < 8) errs.password = "Use at least 8 characters.";
     if (confirmPw !== password) errs.confirmPw = "Passwords do not match.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    loginUser({
-      name: fullName.trim(),
-      email: email.trim(),
-      role: "Owner",
-      initials: initialsOf(fullName),
-    });
-    addAuditLog("Registered new owner account", `${bizName.trim()} (${category}, ${city.trim() || "India"})`, "Success");
-    show("Business account created!");
-    setTimeout(() => navigate("/"), 450);
+    const res = submitSignupRequest(fullName, email);
+    if (!res.ok) {
+      setErrors({ email: res.error || "Could not submit signup request." });
+      return;
+    }
+    setRequestSent(true);
+    show("Signup request sent to the Owner for approval!");
   };
 
   const handleForgot = (e: FormEvent) => {
@@ -95,9 +122,12 @@ export default function Auth() {
     show("Password reset link sent to your email.");
   };
 
-  const quickDemo = (role: "admin" | "owner" | "manager" | "cashier" | "inventory" | "accountant") => {
+  const handleSocial = (provider: "Google") => {
+    show(`${provider} sign-in will be connected with the backend API.`);
+  };
+
+  const quickDemo = (role: "owner" | "manager" | "cashier" | "inventory" | "accountant") => {
     const map = {
-      admin: { name: "Manav Chotai", email: "manav@vyaparflow.in", role: "Platform Admin", initials: "MC" },
       owner: { name: "Manav Chotai", email: "owner@mybusiness.in", role: "Owner", initials: "MC" },
       manager: { name: "Aman Verma", email: "aman@vyaparflow.in", role: "Store Manager", initials: "AV" },
       cashier: { name: "Priya Shah", email: "priya.shah@business.in", role: "Cashier", initials: "PS" },
@@ -107,154 +137,242 @@ export default function Auth() {
     const user = map[role];
     loginUser(user);
     addAuditLog("Quick demo sign-in", user.role, "Info");
-    show(`Signed in as ${user.role}.`);
     navigate("/");
   };
 
   return (
-    <div className="auth-shell">
-      <section className="auth-brand">
-        <div>
-          <Logo />
-          <div style={{ marginTop: 40 }}>
-            <h1>Unified operations for growing businesses.</h1>
-            <p style={{ color: "#cfe9e2", lineHeight: 1.6, maxWidth: 460 }}>
-              Manage inventory, purchases, GST billing, staff accounts, and multiple business workspaces from one clean workspace.
-            </p>
-            <div className="auth-points">
-              <div className="auth-point"><CheckCircle2 size={18} color="#10B981" /><span>Tenant-isolated business workspaces with role-based access</span></div>
-              <div className="auth-point"><ShieldCheck size={18} color="#10B981" /><span>Secure session flows &amp; backend-ready API structure</span></div>
-              <div className="auth-point"><Store size={18} color="#10B981" /><span>Built for retail shops, wholesalers &amp; small manufacturers</span></div>
+    <div className="split-auth">
+      {/* Left Full-Bleed Artwork Panel */}
+      <aside className="split-auth-right" aria-hidden="true">
+        <div className="split-auth-art" />
+        <div className="split-auth-overlay">
+          <span className="split-auth-copy">©2027</span>
+          <div className="split-auth-hero">
+            <span>{mode === "register" ? "JOIN" : "WELCOME"}</span>
+            <span>{mode === "register" ? "VYAPAR" : "TO"}</span>
+            <span>{mode === "register" ? "FLOW" : "LOGIN"}</span>
+          </div>
+        </div>
+      </aside>
+
+      {/* Right White Panel */}
+      <section className="split-auth-left">
+        <header className="split-auth-brand">
+          <BrandMark size={30} />
+          <span>VyaparFlow</span>
+        </header>
+
+        <div className="split-auth-card-wrap">
+          <div className="split-auth-card">
+            <div className="split-auth-head">
+              <BrandMark size={40} />
+              <h1>
+                {mode === "login"
+                  ? "Welcome Back!"
+                  : mode === "register"
+                  ? "Create Account"
+                  : "Reset Password"}
+              </h1>
+              <p>
+                {mode === "login"
+                  ? "Sign in to your account"
+                  : mode === "register"
+                  ? "Set up your shop account to get started"
+                  : "Enter your registered email to receive a reset link"}
+              </p>
             </div>
-          </div>
-        </div>
-        <div style={{ fontSize: 12, color: "#9dc9bd", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-          <span>VyaparFlow · Modern POS</span>
-          <span>Authorized access required</span>
-        </div>
-      </section>
 
-      <section className="auth-panel">
-        <div className="auth-card">
-          <div className="tabs" style={{ marginBottom: 20 }}>
-            <button type="button" className={`tab${mode === "login" ? " active" : ""}`} onClick={() => switchMode("login")}>
-              <Lock size={15} /> Sign In
-            </button>
-            <button type="button" className={`tab${mode === "register" ? " active" : ""}`} onClick={() => switchMode("register")}>
-              <User size={15} /> Register
-            </button>
-          </div>
+            {mode === "login" && (
+              <form onSubmit={handleLogin} noValidate className="split-auth-form">
+                <Field label="Email Address" error={errors.email}>
+                  <div className="icon-input">
+                    <Mail size={16} />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder="Email"
+                      autoComplete="email"
+                    />
+                  </div>
+                </Field>
 
-          {mode === "login" && (
-            <form onSubmit={handleLogin} noValidate style={{ display: "grid", gap: 14 }}>
-              <div>
-                <h2 style={{ fontSize: 20, marginBottom: 4 }}>Welcome back</h2>
-                <p className="muted" style={{ fontSize: 13 }}>Sign in to manage your shop operations.</p>
-              </div>
-              <Field label="Email address" error={errors.email}>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@business.in" autoComplete="email" />
-              </Field>
-              <Field label="Password" error={errors.password}>
-                <div className="pw-wrap">
-                  <input type={showPw ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter password" autoComplete="current-password" />
-                  <button type="button" className="pw-eye" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}>
-                    {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                <Field label="Password" error={errors.password}>
+                  <div className="icon-input">
+                    <Lock size={16} />
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      placeholder="Password"
+                      autoComplete="current-password"
+                    />
+                  </div>
+                </Field>
+
+                <div className="split-auth-row">
+                  <label className="remember-label">
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={e => setRemember(e.target.checked)}
+                    />
+                    <span>Remember Me</span>
+                  </label>
+                  <button type="button" className="text-link" onClick={() => switchMode("forgot")}>
+                    Forgot Password?
                   </button>
                 </div>
-              </Field>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-                  <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ accentColor: "var(--emerald)" }} />
-                  Remember me
-                </label>
-                <button type="button" style={{ background: "none", border: 0, color: "var(--teal)", fontWeight: 600, cursor: "pointer" }} onClick={() => switchMode("forgot")}>
-                  Forgot password?
-                </button>
-              </div>
-              <Button type="submit" style={{ width: "100%", marginRight: 0, padding: "10px 14px" }}>
-                Sign in <ArrowRight size={16} />
-              </Button>
-              <div className="demo-box">
-                <strong style={{ color: "var(--teal)" }}>Quick Demo Access (Test Role Visibility)</strong>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <Button variant="ghost" size="sm" onClick={() => quickDemo("admin")}>Platform Admin</Button>
-                  <Button variant="ghost" size="sm" onClick={() => quickDemo("owner")}>Owner</Button>
-                  <Button variant="ghost" size="sm" onClick={() => quickDemo("manager")}>Manager</Button>
-                  <Button variant="ghost" size="sm" onClick={() => quickDemo("cashier")}>Cashier</Button>
-                  <Button variant="ghost" size="sm" onClick={() => quickDemo("inventory")}>Inventory</Button>
-                  <Button variant="ghost" size="sm" onClick={() => quickDemo("accountant")}>Accountant</Button>
+
+                <button type="submit" className="auth-submit-btn">Sign in</button>
+
+                <div className="auth-or"><span>Or</span></div>
+
+                <div className="social-stack">
+                  <button type="button" className="social-btn" onClick={() => handleSocial("Google")}>
+                    <GoogleIcon /> <span>Sign In with Google</span>
+                  </button>
                 </div>
-              </div>
-            </form>
-          )}
 
-          {mode === "register" && (
-            <form onSubmit={handleRegister} noValidate style={{ display: "grid", gap: 12 }}>
-              <div>
-                <h2 style={{ fontSize: 20, marginBottom: 4 }}>Create business account</h2>
-                <p className="muted" style={{ fontSize: 13 }}>Set up your owner profile and shop details.</p>
-              </div>
-              <Field label="Full name" error={errors.fullName}>
-                <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="e.g. Manav Chotai" />
-              </Field>
-              <Field label="Business name" error={errors.bizName}>
-                <input type="text" value={bizName} onChange={e => setBizName(e.target.value)} placeholder="e.g. Patel General Enterprises" />
-              </Field>
-              <div className="form-grid" style={{ gap: 10 }}>
-                <Field label="Business type">
-                  <select value={category} onChange={e => setCategory(e.target.value)}>
-                    <option>Retail Shop</option>
-                    <option>Wholesaler</option>
-                    <option>Distributor</option>
-                    <option>Small Manufacturer</option>
-                  </select>
-                </Field>
-                <Field label="City">
-                  <input type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Rajkot, Gujarat" />
-                </Field>
-              </div>
-              <Field label="Email address" error={errors.email}>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="owner@business.in" />
-              </Field>
-              <div className="form-grid" style={{ gap: 10 }}>
-                <Field label="Password" error={errors.password}>
-                  <input type={showPw ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Min 8 chars" />
-                </Field>
-                <Field label="Confirm password" error={errors.confirmPw}>
-                  <input type={showPw ? "text" : "password"} value={confirmPw} onChange={e => setConfirmPw(e.target.value)} placeholder="Re-enter" />
-                </Field>
-              </div>
-              <Button type="submit" style={{ width: "100%", marginRight: 0, padding: "10px 14px", marginTop: 4 }}>
-                Create account <ArrowRight size={16} />
-              </Button>
-            </form>
-          )}
+                <p className="split-auth-switch">
+                  Don’t have an account?{" "}
+                  <button type="button" className="text-link" onClick={() => switchMode("register")}>
+                    Sign up
+                  </button>
+                </p>
 
-          {mode === "forgot" && (
-            <form onSubmit={handleForgot} noValidate style={{ display: "grid", gap: 14 }}>
-              <div>
-                <h2 style={{ fontSize: 20, marginBottom: 4 }}>Reset your password</h2>
-                <p className="muted" style={{ fontSize: 13 }}>We will send a password reset link to your email.</p>
-              </div>
-              {resetSent ? (
-                <div className="alert ok" style={{ gap: 6 }}>
-                  <Mail size={18} />
-                  <strong>Reset link sent (demo)</strong>
-                  <span style={{ fontSize: 13 }}>Check {email} for instructions to set a new password.</span>
+                <div className="auth-demo-pills">
+                  <small>Quick demo role:</small>
+                  <div>
+                    <button type="button" onClick={() => quickDemo("owner")}>Owner</button>
+                    <button type="button" onClick={() => quickDemo("manager")}>Manager</button>
+                    <button type="button" onClick={() => quickDemo("cashier")}>Cashier</button>
+                    <button type="button" onClick={() => quickDemo("inventory")}>Inventory</button>
+                    <button type="button" onClick={() => quickDemo("accountant")}>Accountant</button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {mode === "register" && (
+              requestSent ? (
+                <div className="split-auth-form">
+                  <div className="alert ok" style={{ marginBottom: 0, gap: 6 }}>
+                    <strong>Approval Request Sent!</strong>
+                    <span style={{ fontSize: 13 }}>
+                      Your signup request for <strong>{email}</strong> has been sent to the shop Owner. You will be able to sign in and access your assigned department once approved.
+                    </span>
+                  </div>
+                  <button type="button" className="auth-submit-btn" onClick={() => switchMode("login")}>
+                    Back to Sign in
+                  </button>
                 </div>
               ) : (
-                <Field label="Registered email" error={errors.email}>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@business.in" />
-                </Field>
-              )}
-              {!resetSent && <Button type="submit" style={{ width: "100%", marginRight: 0 }}>Send reset link</Button>}
-              <Button variant="ghost" style={{ width: "100%", marginRight: 0 }} onClick={() => switchMode("login")}>
-                Back to sign in
-              </Button>
-            </form>
-          )}
+                <form onSubmit={handleRegister} noValidate className="split-auth-form">
+                  <Field label="Full Name" error={errors.fullName}>
+                    <div className="icon-input">
+                      <User size={16} />
+                      <input
+                        type="text"
+                        value={fullName}
+                        onChange={e => setFullName(e.target.value)}
+                        placeholder="Full name"
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Email Address" error={errors.email}>
+                    <div className="icon-input">
+                      <Mail size={16} />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={e => setEmail(e.target.value)}
+                        placeholder="Email"
+                      />
+                    </div>
+                  </Field>
+
+                  <div className="form-grid" style={{ gap: 10 }}>
+                    <Field label="Password" error={errors.password}>
+                      <div className="icon-input">
+                        <Lock size={16} />
+                        <input
+                          type="password"
+                          value={password}
+                          onChange={e => setPassword(e.target.value)}
+                          placeholder="Min 8 chars"
+                        />
+                      </div>
+                    </Field>
+                    <Field label="Confirm Password" error={errors.confirmPw}>
+                      <div className="icon-input">
+                        <Lock size={16} />
+                        <input
+                          type="password"
+                          value={confirmPw}
+                          onChange={e => setConfirmPw(e.target.value)}
+                          placeholder="Re-enter"
+                        />
+                      </div>
+                    </Field>
+                  </div>
+
+                  <button type="submit" className="auth-submit-btn">Request Access</button>
+
+                  <div className="auth-or"><span>Or</span></div>
+
+                  <button type="button" className="social-btn" onClick={() => handleSocial("Google")}>
+                    <GoogleIcon /> <span>Sign Up with Google</span>
+                  </button>
+
+                  <p className="split-auth-switch">
+                    Already have an account?{" "}
+                    <button type="button" className="text-link" onClick={() => switchMode("login")}>
+                      Sign in
+                    </button>
+                  </p>
+                </form>
+              )
+            )}
+
+            {mode === "forgot" && (
+              <form onSubmit={handleForgot} noValidate className="split-auth-form">
+                {resetSent ? (
+                  <div className="alert ok" style={{ marginBottom: 0 }}>
+                    <strong>Reset link sent (demo)</strong>
+                    <span style={{ fontSize: 13 }}>Check {email} for instructions to reset your password.</span>
+                  </div>
+                ) : (
+                  <Field label="Email Address" error={errors.email}>
+                    <div className="icon-input">
+                      <Mail size={16} />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={e => setEmail(e.target.value)}
+                        placeholder="Email"
+                      />
+                    </div>
+                  </Field>
+                )}
+
+                {!resetSent && (
+                  <button type="submit" className="auth-submit-btn">Send Reset Link</button>
+                )}
+
+                <p className="split-auth-switch">
+                  Remembered your password?{" "}
+                  <button type="button" className="text-link" onClick={() => switchMode("login")}>
+                    Back to Sign in
+                  </button>
+                </p>
+              </form>
+            )}
+          </div>
         </div>
       </section>
+
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
     </div>
   );

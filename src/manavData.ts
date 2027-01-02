@@ -279,12 +279,70 @@ export function canAccessRoute(role: string, routeKey: string, isAuthenticated: 
   return allowed.includes(routeKey);
 }
 
+export type UnifiedMember = {
+  id: string;
+  empId: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  department: "Sales" | "Inventory" | "Accounts" | "Admin";
+  shift: "Morning" | "Evening" | "Full Day";
+  status: "Active" | "On Leave" | "Pending" | "Invited" | "Suspended";
+  joined: string;
+};
+
+export const INITIAL_MEMBERS: UnifiedMember[] = [
+  {
+    id: "m-owner",
+    empId: "VF-100",
+    name: "Manav Chotai",
+    email: "manav@vyaparflow.in",
+    phone: "+91 98250 11223",
+    role: "Owner",
+    department: "Admin",
+    shift: "Full Day",
+    status: "Active",
+    joined: "2024-01-10",
+  },
+  ...INITIAL_STAFF.map(s => {
+    const roleMap: Record<string, string> = {
+      "Store Manager": "Manager",
+      "Billing Cashier": "Cashier",
+      "Stock Supervisor": "Inventory Clerk",
+      "Sales Executive": "Cashier",
+      "Accounts Officer": "Accountant",
+      "Counter Assistant": "Cashier",
+    };
+    const statusMap: Record<string, UnifiedMember["status"]> = {
+      Active: "Active",
+      "On Leave": "On Leave",
+      Inactive: "Suspended",
+    };
+    return {
+      id: s.id,
+      empId: s.empId,
+      name: s.name,
+      email: s.email,
+      phone: s.phone,
+      role: roleMap[s.role] || "Cashier",
+      department: s.department,
+      shift: s.shift,
+      status: statusMap[s.status] || "Active",
+      joined: s.joined,
+    };
+  }),
+];
+
 type AppContextValue = {
   isAuthenticated: boolean;
   sessionUser: SessionUser;
   setSessionUser: (u: SessionUser) => void;
   loginUser: (u: SessionUser) => void;
   logout: () => void;
+  members: UnifiedMember[];
+  setMembers: (updater: UnifiedMember[] | ((prev: UnifiedMember[]) => UnifiedMember[])) => void;
+  submitSignupRequest: (name: string, email: string) => { ok: boolean; error?: string };
   workspaces: Workspace[];
   activeWorkspace: Workspace;
   switchWorkspace: (id: string) => void;
@@ -314,12 +372,14 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
       initials: "MC",
     })
   );
+  const [members, setMembersState] = useState<UnifiedMember[]>(() => readLS("vf_members", INITIAL_MEMBERS));
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() => readLS("vf_workspaces", INITIAL_WORKSPACES));
   const [activeId, setActiveId] = useState<string>(() => readLS("vf_active_ws", INITIAL_WORKSPACES[0].id));
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => readLS("vf_audit_logs", INITIAL_LOGS));
 
   useEffect(() => { localStorage.setItem("vf_is_auth", JSON.stringify(isAuthenticated)); }, [isAuthenticated]);
   useEffect(() => { localStorage.setItem("vf_session_user", JSON.stringify(sessionUser)); }, [sessionUser]);
+  useEffect(() => { localStorage.setItem("vf_members", JSON.stringify(members)); }, [members]);
   useEffect(() => { localStorage.setItem("vf_workspaces", JSON.stringify(workspaces)); }, [workspaces]);
   useEffect(() => { localStorage.setItem("vf_active_ws", JSON.stringify(activeId)); }, [activeId]);
   useEffect(() => { localStorage.setItem("vf_audit_logs", JSON.stringify(auditLogs)); }, [auditLogs]);
@@ -362,9 +422,49 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     return created;
   }, [addAuditLog]);
 
+  const setMembers = useCallback((updater: UnifiedMember[] | ((prev: UnifiedMember[]) => UnifiedMember[])) => {
+    setMembersState(updater);
+  }, []);
+
+  const submitSignupRequest = useCallback((name: string, email: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const existing = members.find(m => m.email.toLowerCase() === cleanEmail);
+    if (existing) {
+      if (existing.status === "Pending") {
+        return { ok: false, error: "A signup request for this email is already pending Owner approval." };
+      }
+      return { ok: false, error: "An account with this email already exists. Please sign in instead." };
+    }
+    const created: UnifiedMember = {
+      id: "m-" + Date.now(),
+      empId: `VF-${100 + members.length}`,
+      name: name.trim(),
+      email: email.trim(),
+      phone: "-",
+      role: "Cashier",
+      department: "Sales",
+      shift: "Morning",
+      status: "Pending",
+      joined: new Date().toISOString().slice(0, 10),
+    };
+    setMembersState(prev => [created, ...prev]);
+    setAuditLogs(prev => [
+      {
+        id: "l-" + Date.now(),
+        time: new Date().toISOString().slice(0, 16).replace("T", " "),
+        actor: name.trim(),
+        action: "Submitted signup request (awaiting Owner approval)",
+        target: email.trim(),
+        level: "Warning" as const,
+      },
+      ...prev,
+    ].slice(0, 50));
+    return { ok: true };
+  }, [members]);
+
   return createElement(
     AppSessionContext.Provider,
-    { value: { isAuthenticated, sessionUser, setSessionUser, loginUser, logout, workspaces, activeWorkspace, switchWorkspace, addWorkspace, auditLogs, addAuditLog } },
+    { value: { isAuthenticated, sessionUser, setSessionUser, loginUser, logout, members, setMembers, submitSignupRequest, workspaces, activeWorkspace, switchWorkspace, addWorkspace, auditLogs, addAuditLog } },
     children
   );
 }
@@ -445,3 +545,97 @@ export const DAILY_PRODUCT_PROFITS: Record<string, ProductProfitEntry[]> = {
     { product: "Utility Value Pack", units: 28, revenue: 10800, cost: 4600, profit: 6200, color: "#E8A317" },
   ],
 };
+
+// Multi-month report helpers (profit-only) for Daily, Weekly, Monthly & Custom reports
+export const REPORT_MONTHS = [
+  { key: "2026-10", label: "October 2026", factor: 0.92 },
+  { key: "2026-11", label: "November 2026", factor: 1.08 },
+  { key: "2026-12", label: "December 2026", factor: 1.18 },
+  { key: "2027-01", label: "January 2027", factor: 1.0 },
+] as const;
+
+export type ReportDay = {
+  dayIndex: number; // actual calendar day 1..31
+  weekday: string; // e.g. "Sun", "Mon"
+  fullWeekday: string; // e.g. "Sunday", "Monday"
+  fullDate: string; // e.g. "02-01-2027"
+  label: string; // e.g. "Fri 1", "Sat 2"
+  profit: number;
+  items: ProductProfitEntry[];
+};
+
+export type ReportWeek = {
+  weekNumber: number; // 1..6 (Sunday–Saturday calendar weeks)
+  label: string; // e.g. "Week 1 (Fri 1 – Sat 2)"
+  shortLabel: string; // "Week 1"
+  profit: number;
+  days: ReportDay[];
+};
+
+export type ReportMonth = {
+  key: string;
+  label: string;
+  profit: number;
+  weeks: ReportWeek[];
+};
+
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const FULL_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const WEEK_MULTIPLIERS = [0.94, 1.02, 0.98, 1.09, 1.03, 0.96] as const;
+
+export function getMonthReportData(monthKey: string): ReportMonth {
+  const meta = REPORT_MONTHS.find(m => m.key === monthKey) || REPORT_MONTHS[REPORT_MONTHS.length - 1];
+  const [year, month] = meta.key.split("-").map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  const weeks: ReportWeek[] = [];
+  let currentDays: ReportDay[] = [];
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dow = new Date(year, month - 1, d).getDay(); // 0 = Sun .. 6 = Sat
+    const weekday = SHORT_WEEKDAYS[dow];
+    const fullWeekday = FULL_WEEKDAYS[dow];
+    const weekIdx = weeks.length;
+    const baseItems = DAILY_PRODUCT_PROFITS[weekday];
+    const scale = meta.factor * WEEK_MULTIPLIERS[Math.min(weekIdx, WEEK_MULTIPLIERS.length - 1)];
+
+    const items: ProductProfitEntry[] = baseItems.map(item => {
+      const profit = Math.round((item.profit * scale) / 100) * 100;
+      const units = Math.max(1, Math.round(item.units * scale));
+      return { ...item, profit, units };
+    });
+
+    currentDays.push({
+      dayIndex: d,
+      weekday,
+      fullWeekday,
+      fullDate: `${String(d).padStart(2, "0")}-${String(month).padStart(2, "0")}-${year}`,
+      label: `${weekday} ${d}`,
+      profit: items.reduce((sum, i) => sum + i.profit, 0),
+      items,
+    });
+
+    // Close the week every Saturday (dow === 6) or on the last day of the month
+    if (dow === 6 || d === daysInMonth) {
+      const wNum = weeks.length + 1;
+      const first = currentDays[0];
+      const last = currentDays[currentDays.length - 1];
+      const rangeText = first.dayIndex === last.dayIndex ? `${first.label}` : `${first.label} - ${last.label}`;
+      weeks.push({
+        weekNumber: wNum,
+        label: `Week ${wNum} (${rangeText})`,
+        shortLabel: `Week ${wNum}`,
+        profit: currentDays.reduce((sum, day) => sum + day.profit, 0),
+        days: currentDays,
+      });
+      currentDays = [];
+    }
+  }
+
+  return {
+    key: meta.key,
+    label: meta.label,
+    profit: weeks.reduce((sum, w) => sum + w.profit, 0),
+    weeks,
+  };
+}

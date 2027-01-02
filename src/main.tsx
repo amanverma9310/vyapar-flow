@@ -10,12 +10,11 @@ import ComingSoon from "./pages/ComingSoon";
 import Auth from "./pages/Auth";
 import UsersRoles from "./pages/UsersRoles";
 import BusinessSettings from "./pages/BusinessSettings";
-import StaffAccounts from "./pages/StaffAccounts";
 import { AppSessionProvider, useAppSession } from "./manavData";
 import { pending } from "./modules";
 import "./styles.css";
 
-const IMPLEMENTED_PATHS = new Set(["login", "register", "users", "settings", "staff"]);
+const IMPLEMENTED_PATHS = new Set(["login", "register", "users", "settings"]);
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAppSession();
@@ -48,7 +47,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="business" element={<Business />} />
           <Route path="users" element={<UsersRoles />} />
           <Route path="settings" element={<BusinessSettings />} />
-          <Route path="staff" element={<StaffAccounts />} />
+          <Route path="staff" element={<Navigate to="/users" replace />} />
           {pending
             .filter(([path]) => !IMPLEMENTED_PATHS.has(path))
             .map(([path, title, owner]) => (
